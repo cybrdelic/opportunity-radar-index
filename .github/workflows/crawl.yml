@@ -1,0 +1,26 @@
+name: Cloud Mega-Index Crawl
+
+on:
+  schedule:
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run 300+ Board Cloud Mega-Crawler
+        run: node crawl.mjs
+      - name: Commit updated index to GitHub Pages
+        run: |
+          git config user.name "opportunity-radar-bot"
+          git config user.email "bot@cybrdelic.dev"
+          git add docs/
+          git diff --staged --quiet || (git commit -m "Update cloud mega-index ($(date -u +%Y-%m-%dT%H:%MZ))" && git push)
