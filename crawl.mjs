@@ -171,12 +171,22 @@ function stripHtml(s) {
 
 function parseWorkdayPostedOn(s) {
   const now = Date.now();
-  if (!s) return now - 86400000;
+  if (!s) return 0;
   const low = String(s).toLowerCase();
+  // "Posted 30+ Days Ago" is an open-ended bucket — mark undated (0) so thousands of old jobs don't pile onto one fake day!
+  if (low.includes("30+") || low.includes("+")) return 0;
   if (low.includes("today")) return now;
   if (low.includes("yesterday")) return now - 86400000;
   const m = low.match(/(\d+)/);
-  return m ? now - Number(m[1]) * 86400000 : now - 7 * 86400000;
+  if (!m) return 0;
+  const days = Number(m[1]);
+  return (days >= 1 && days <= 29) ? (now - days * 86400000) : 0;
+}
+
+function parseRealDate(val) {
+  if (!val) return 0;
+  const ms = Date.parse(String(val));
+  return Number.isFinite(ms) && ms > 1577836800000 ? ms : 0;
 }
 
 async function fetchJson(url, opts = {}, timeoutMs = 10000) {
@@ -222,7 +232,7 @@ async function main() {
         source: co, company: co, title: j.title, url: j.absolute_url,
         meta: j.location?.name || "United States",
         description: stripHtml(j.content).slice(0, 600),
-        postedAt: Date.parse(j.updated_at || "") || Date.now()
+        postedAt: parseRealDate(j.first_published || j.updated_at)
       });
     }
   });
@@ -238,7 +248,7 @@ async function main() {
         meta: (j.location || "United States") + (j.isRemote ? " | Remote" : ""),
         payText: j.compensation?.compensationTierSummary || "",
         description: stripHtml(j.descriptionPlain || j.descriptionHtml || "").slice(0, 600),
-        postedAt: Date.parse(j.publishedAt || "") || Date.now()
+        postedAt: parseRealDate(j.publishedAt)
       });
     }
   });
@@ -256,7 +266,7 @@ async function main() {
         source: co, company: co, title: j.text, url: j.hostedUrl,
         meta: loc + (wt.toLowerCase().includes("remote") ? " | Remote" : ""),
         description: stripHtml(j.descriptionPlain || j.description || "").slice(0, 600),
-        postedAt: j.createdAt || Date.now()
+        postedAt: j.createdAt > 1577836800000 ? j.createdAt : 0
       });
     }
   });
@@ -272,7 +282,7 @@ async function main() {
           url: "https://www.amazon.jobs" + j.job_path,
           meta: j.normalized_location || "United States",
           description: stripHtml((j.description || "") + " " + (j.basic_qualifications || "")).slice(0, 600),
-          postedAt: Date.parse(j.posted_date || "") || Date.now()
+          postedAt: parseRealDate(j.posted_date)
         });
       }
     });
@@ -289,7 +299,7 @@ async function main() {
         source: "Netflix", company: "Netflix", title: j.name, url: j.canonicalPositionUrl,
         meta: j.location || "United States",
         description: stripHtml(j.job_description || "").slice(0, 600),
-        postedAt: j.t_create ? j.t_create * 1000 : Date.now()
+        postedAt: j.t_create ? j.t_create * 1000 : 0
       });
     }
     if (arr.length < 40) break;
@@ -309,7 +319,7 @@ async function main() {
             source: co, company: co, title: j.Title, url: baseUrl + j.Id,
             meta: j.PrimaryLocation || "United States",
             description: stripHtml(j.ShortDescriptionStr || `${co} — ${j.Title}`).slice(0, 550),
-            postedAt: Date.parse(j.PostedDate || "") || Date.now()
+            postedAt: parseRealDate(j.PostedDate)
           });
         }
       });
@@ -356,7 +366,7 @@ async function main() {
           url: `https://jobs.smartrecruiters.com/${slug}/${j.id}`,
           meta: (loc || "United States") + (j.location?.remote ? " | Remote" : ""),
           description: `${co} — ${j.name} (${loc}).`,
-          postedAt: Date.parse(j.releasedDate || "") || Date.now()
+          postedAt: parseRealDate(j.releasedDate)
         });
       }
       if (arr.length < 100) break;
