@@ -5,68 +5,103 @@ import zlib from "node:zlib";
 const DOCS_DIR = path.resolve("docs");
 fs.mkdirSync(DOCS_DIR, { recursive: true });
 
-const GREENHOUSE_BOARDS = [
-  ["stripe", "Stripe"], ["anthropic", "Anthropic"], ["figma", "Figma"], ["discord", "Discord"],
-  ["cloudflare", "Cloudflare"], ["databricks", "Databricks"], ["coinbase", "Coinbase"], ["scaleai", "Scale AI"],
-  ["airbnb", "Airbnb"], ["brex", "Brex"], ["doordashusa", "DoorDash"], ["robinhood", "Robinhood"],
-  ["xai", "xAI"], ["algolia", "Algolia"], ["descript", "Descript"], ["vercel", "Vercel"],
-  ["instacart", "Instacart"], ["lyft", "Lyft"], ["pinterest", "Pinterest"], ["reddit", "Reddit"],
-  ["roblox", "Roblox"], ["airtable", "Airtable"], ["dropbox", "Dropbox"], ["gitlab", "GitLab"],
-  ["gusto", "Gusto"], ["chime", "Chime"], ["samsara", "Samsara"], ["datadog", "Datadog"],
-  ["okta", "Okta"], ["mongodb", "MongoDB"], ["elastic", "Elastic"], ["cockroachlabs", "Cockroach Labs"],
-  ["confluent", "Confluent"], ["hashicorp", "HashiCorp"], ["twilio", "Twilio"], ["asana", "Asana"],
-  ["duolingo", "Duolingo"], ["affirm", "Affirm"], ["sofi", "SoFi"], ["block", "Block"],
-  ["squarespace", "Squarespace"], ["intercom", "Intercom"], ["amplitude", "Amplitude"], ["crowdstrike", "CrowdStrike"],
-  ["zscaler", "Zscaler"], ["rubrik", "Rubrik"], ["nuro", "Nuro"], ["andurilindustries", "Anduril"],
-  ["waymo", "Waymo"], ["rivian", "Rivian"], ["toast", "Toast"], ["klaviyo", "Klaviyo"],
-  ["hubspot", "HubSpot"], ["zendesk", "Zendesk"], ["docusign", "DocuSign"], ["box", "Box"],
-  ["grammarly", "Grammarly"], ["canva", "Canva"], ["udemy", "Udemy"], ["coursera", "Coursera"],
-  ["twitch", "Twitch"], ["niantic", "Niantic"], ["mixpanel", "Mixpanel"], ["mercury", "Mercury"],
-  ["benchling", "Benchling"], ["lattice", "Lattice"], ["carta", "Carta"], ["checkr", "Checkr"],
-  ["gong", "Gong"], ["braze", "Braze"], ["fivetran", "Fivetran"], ["dbtlabsinc", "dbt Labs"],
-  ["temporaltechnologies", "Temporal"], ["planetscale", "PlanetScale"], ["launchdarkly", "LaunchDarkly"],
-  ["pagerduty", "PagerDuty"], ["snyk", "Snyk"], ["wiz", "Wiz"], ["verkada", "Verkada"],
-  ["flexport", "Flexport"], ["webflow", "Webflow"], ["rippling", "Rippling"], ["plaid", "Plaid"],
-  ["sentry", "Sentry"], ["grafanalabs", "Grafana Labs"], ["postman", "Postman"], ["docker", "Docker"],
-  ["circleci", "CircleCI"], ["sourcegraph", "Sourcegraph"], ["fastly", "Fastly"], ["newrelic", "New Relic"],
-  ["redis", "Redis"], ["airbyte", "Airbyte"], ["honeycomb", "Honeycomb"], ["cribl", "Cribl"],
-  ["tailscale", "Tailscale"], ["replit", "Replit"], ["anyscale", "Anyscale"], ["groq", "Groq"],
-  ["cerebras", "Cerebras"], ["aurora", "Aurora"], ["rocketlab", "Rocket Lab"], ["planet", "Planet"],
-  ["turo", "Turo"], ["marqeta", "Marqeta"], ["adyen", "Adyen"], ["chainalysis", "Chainalysis"],
-  ["alchemy", "Alchemy"], ["consensys", "Consensys"], ["zillow", "Zillow"], ["redfin", "Redfin"],
-  ["compass", "Compass"], ["calendly", "Calendly"], ["miro", "Miro"], ["clickup", "ClickUp"],
-  ["zapier", "Zapier"], ["workato", "Workato"], ["drata", "Drata"], ["sentinelone", "SentinelOne"],
-  ["outreach", "Outreach"], ["clari", "Clari"], ["highspot", "Highspot"], ["bungie", "Bungie"],
-  ["riotgames", "Riot Games"], ["quizlet", "Quizlet"], ["carvana", "Carvana"], ["oscar", "Oscar Health"],
-  ["scopely", "Scopely"], ["epicgames", "Epic Games"], ["ripple", "Ripple"], ["chainguard", "Chainguard"],
-  ["abnormalsecurity", "Abnormal Security"], ["faire", "Faire"], ["bitgo", "BitGo"], ["monzo", "Monzo"],
-  ["contentful", "Contentful"], ["singlestore", "SingleStore"], ["bitwarden", "Bitwarden"], ["peloton", "Peloton"],
-  ["fireblocks", "Fireblocks"], ["starburst", "Starburst"], ["mavenclinic", "Maven Clinic"], ["upgrade", "Upgrade"],
-  ["bandwidth", "Bandwidth"], ["cultureamp", "Culture Amp"], ["stockx", "StockX"], ["nextdoor", "Nextdoor"],
-  ["greenhouse", "Greenhouse"], ["gemini", "Gemini"], ["customerio", "Customer.io"], ["komodohealth", "Komodo Health"],
-  ["flatironhealth", "Flatiron Health"], ["pendo", "Pendo"], ["wise", "Wise"], ["tripadvisor", "Tripadvisor"],
-  ["project44", "project44"], ["taskrabbit", "TaskRabbit"], ["buildkite", "Buildkite"], ["storyblok", "Storyblok"],
-  ["doximity", "Doximity"], ["descope", "Descope"], ["imply", "Imply"], ["spacex", "SpaceX"],
-  ["lucidmotors", "Lucid"], ["purestorage", "Pure Storage"], ["fanduel", "FanDuel"], ["mozilla", "Mozilla"],
-  ["wayfair", "Wayfair"], ["etsy", "Etsy"], ["chewy", "Chewy"], ["opendoor", "Opendoor"],
-  ["tempus", "Tempus"], ["gopuff", "Gopuff"], ["whatnot", "Whatnot"], ["poshmark", "Poshmark"],
-  ["automattic", "Automattic"], ["nytimes", "NY Times"], ["soundcloud", "SoundCloud"], ["valve", "Valve"]
+const BAD_TITLES = [
+  "director", "vice president", " vp ", "head of", "chief ", " cto ", " cio ", " ciso ", " cfo ", " ceo ",
+  "manager", "supervisor", "superintendent", "president", "partner", "counsel", "attorney", "lawyer", "paralegal",
+  "trainer", "annotat", "rater", "evaluator", "language specialist", "linguist", "translat", "interpret",
+  "data entry", "loss prevention", "asset protection", "security guard", "security officer", "physical security",
+  "recruiter", "recruiting", "talent acquisition", "human resources", " hr ", "people ops",
+  "sales", "account executive", "account manager", "business development", "solutions consultant", "solutions architect",
+  "customer success", "customer support", "technical support", "help desk", "helpdesk", "it support", "desktop support",
+  "field service", "field engineer", "support engineer", "customer engineer", "solutions engineer", "sales engineer", "pre-sales", "presales",
+  "technician", "mechanic", "electrician", "plumber", "machinist", "welder", "operator", "installer",
+  "nurse", "therapist", "doctor", "physician", "pharmacist", "clinical", "medical", "dental", "healthcare",
+  "accountant", "accounting", "bookkeeper", "payroll", "accounts payable", "accounts receivable", "finance", "financial", "auditor", "compliance", "underwriter", "actuary", "banker", "teller", "loan ",
+  "marketing", "brand ", "communications", "public relations", "copywriter", "content ", "social media", "seo ", "growth ",
+  "designer", " ux ", "ui/ux", "graphic", "illustrator", "animator", "video editor", "writer", "editor",
+  "operations", "supply chain", "logistics", "warehouse", "driver", "delivery", "retail", "store ", "cashier", "barista", "chef", "cook", "janitor", "custodian",
+  "intern ", "internship", "co-op", "student", "fellowship", "apprentice",
+  "coordinator", "assistant", "specialist", "representative", "clerk", "administrator", "receptionist", "concierge", "dispatcher",
+  "business analyst", "financial analyst", "data analyst", "security analyst", "operations analyst", "systems analyst", "qa analyst", "risk analyst", "credit analyst", "analyst",
+  "mechanical", "electrical", "civil ", "chemical", "industrial", "manufacturing", "structural", "aerospace", "propulsion", "avionics", "thermal", "optical", "packaging engineer", "process engineer", "quality engineer", "reliability engineer", "hardware", "silicon", "asic", "fpga", "pcb", "rf ", "validation", "test engineer", "quality assurance", " qa ", "manual qa",
+  "scrum master", "agile coach", "product owner", "product manager", "program manager", "project manager", "release manager", "delivery manager", "business transformation", "consultant", "advisor", "instructor", "teacher", "professor", "coach"
 ];
 
-const ASHBY_BOARDS = [
-  ["openai", "OpenAI"], ["linear", "Linear"], ["ramp", "Ramp"], ["notion", "Notion"],
-  ["retool", "Retool"], ["elevenlabs", "ElevenLabs"], ["perplexity", "Perplexity"], ["modal", "Modal"],
-  ["posthog", "PostHog"], ["supabase", "Supabase"], ["deel", "Deel"], ["vanta", "Vanta"],
-  ["anysphere", "Cursor"], ["cursor", "Cursor"], ["cohere", "Cohere"], ["cognition", "Cognition"],
-  ["harvey", "Harvey"], ["glean", "Glean"], ["character", "Character.AI"], ["runway", "Runway"],
-  ["watershed", "Watershed"], ["ironclad", "Ironclad"], ["zip", "Zip"], ["clay", "Clay"],
-  ["ashby", "Ashby"], ["hex", "Hex"], ["baseten", "Baseten"], ["langchain", "LangChain"],
-  ["pinecone", "Pinecone"], ["weaviate", "Weaviate"], ["replicate", "Replicate"], ["together", "Together AI"],
-  ["wandb", "Weights & Biases"], ["crusoe", "Crusoe"], ["quora", "Quora"], ["stytch", "Stytch"],
-  ["mercor", "Mercor"], ["neon", "Neon"], ["sierra", "Sierra"], ["fireworks", "Fireworks AI"],
-  ["lambda", "Lambda"], ["writer", "Writer"], ["midjourney", "Midjourney"], ["resend", "Resend"],
-  ["plaid", "Plaid"], ["replit", "Replit"], ["clerk", "Clerk"], ["raycast", "Raycast"]
+const GOOD_SWE_TITLES = [
+  "software engineer", "software developer", " swe ", "(swe)", "software dev",
+  "backend engineer", "back-end engineer", "backend developer", "back-end developer",
+  "frontend engineer", "front-end engineer", "frontend developer", "front-end developer",
+  "full stack engineer", "fullstack engineer", "full-stack engineer",
+  "full stack developer", "fullstack developer", "full-stack developer",
+  "full stack software", "fullstack software", "full-stack software",
+  "mobile engineer", "ios engineer", "android engineer", "ios developer", "android developer",
+  "web developer", "web engineer", "ui engineer", "product engineer",
+  "platform engineer", "infrastructure engineer", "systems engineer", "distributed systems",
+  "cloud engineer", "devops engineer", "site reliability", " sre ", "(sre)",
+  "security engineer", "application security", "appsec engineer", "product security engineer",
+  "ml engineer", "machine learning engineer", "ai engineer", "llm engineer",
+  "data engineer", "analytics engineer", "embedded software", "firmware engineer",
+  "compiler engineer", "graphics engineer", "robotics software", "perception engineer",
+  "blockchain engineer", "protocol engineer", "kernel engineer", "application engineer",
+  "systems developer", "programmer", "member of technical staff"
 ];
+
+function isPureSweTitle(rawTitle) {
+  if (!rawTitle) return false;
+  const title = String(rawTitle).trim();
+  if (!title) return false;
+  for (let i = 0; i < title.length; i++) {
+    const ch = title.charCodeAt(i);
+    if (ch > 0x024F && ch !== 0x2013 && ch !== 0x2014 && ch !== 0x2019 && ch !== 0x2022) return false;
+  }
+  const t = " " + title.toLowerCase() + " ";
+  for (const b of BAD_TITLES) if (t.includes(b)) return false;
+  for (const g of GOOD_SWE_TITLES) if (t.includes(g)) return true;
+  return false;
+}
+
+const GREENHOUSE_SLUGS = [...new Set([
+  "stripe","anthropic","figma","discord","cloudflare","databricks","coinbase","scaleai","airbnb","brex",
+  "doordashusa","robinhood","xai","algolia","descript","vercel","instacart","lyft","pinterest","reddit",
+  "roblox","airtable","dropbox","gitlab","gusto","chime","samsara","datadog","okta","mongodb",
+  "elastic","cockroachlabs","confluent","hashicorp","twilio","asana","duolingo","affirm","sofi","block",
+  "squarespace","intercom","amplitude","crowdstrike","zscaler","rubrik","nuro","andurilindustries","waymo","rivian",
+  "toast","klaviyo","hubspot","zendesk","docusign","box","grammarly","canva","udemy","coursera",
+  "twitch","niantic","mixpanel","mercury","benchling","lattice","carta","checkr","gong","braze",
+  "fivetran","dbtlabsinc","temporaltechnologies","planetscale","launchdarkly","pagerduty","snyk","wiz","verkada","flexport",
+  "webflow","rippling","plaid","sentry","grafanalabs","postman","docker","circleci","sourcegraph","fastly",
+  "newrelic","redis","airbyte","honeycomb","cribl","tailscale","replit","anyscale","groq","cerebras",
+  "aurora","rocketlab","planet","turo","marqeta","adyen","chainalysis","alchemy","consensys","zillow",
+  "redfin","compass","calendly","miro","clickup","zapier","workato","drata","sentinelone","outreach",
+  "clari","highspot","bungie","riotgames","quizlet","carvana","oscar","scopely","epicgames","ripple",
+  "chainguard","abnormalsecurity","faire","bitgo","monzo","contentful","singlestore","bitwarden","peloton","fireblocks",
+  "starburst","mavenclinic","upgrade","bandwidth","cultureamp","stockx","nextdoor","greenhouse","gemini","customerio",
+  "komodohealth","flatironhealth","pendo","wise","tripadvisor","project44","taskrabbit","buildkite","storyblok","doximity",
+  "descope","imply","spacex","lucidmotors","purestorage","fanduel","mozilla","wayfair","etsy","chewy",
+  "opendoor","tempus","gopuff","whatnot","poshmark","automattic","nytimes","soundcloud","valve",
+  // Verified Wave 2 (50+ high-volume boards)
+  "okx","onemedical","agoda","coreweave","binance","natera","machindustries","graphcore","bybit","tenstorrent",
+  "thetradedesk","justworks","zoominfo","redwoodmaterials","jfrog","smartsheet","pubmatic","impact","tanium","pingidentity",
+  "peak","zocdoc","neo4j","globalizationpartners","bloomreach","geotab","cloverhealth","kodiak","moloco","epirus",
+  "blackduck","applovin","wing","blacksky","taboola","chargepoint","beyondtrust","yext","6sense","vonage",
+  "attentive","vtex","commercetools","sumologic","salesloft","otter","spire","liftoff","betterment","mirakl",
+  "yugabyte","heygen","assemblyai","healthverity","galileo","dialpad"
+])];
+
+const ASHBY_SLUGS = [...new Set([
+  "openai","linear","ramp","notion","retool","elevenlabs","perplexity","modal","posthog","supabase",
+  "deel","vanta","anysphere","cursor","cohere","cognition","harvey","glean","character","runway",
+  "watershed","ironclad","zip","clay","ashby","hex","baseten","langchain","pinecone","weaviate",
+  "replicate","together","wandb","crusoe","quora","stytch","mercor","neon","sierra","fireworks",
+  "lambda","writer","midjourney","resend","plaid","replit","clerk","raycast",
+  // Verified Wave 2 (35+ high-volume Ashby boards)
+  "snowflake","clickhouse","kong","decagon","temporal","lovable","suno","rho","sentry","deepgram",
+  "render","parloa","dust","incident","coder","livekit","workos","drata","column","socket",
+  "synthesia","cartesia","kombo","warp","gamma","merge","pika","semgrep","e2b","krea",
+  "bland","paddle","method","secureframe","fin","sydecar"
+])];
+
+const LEVER_SLUGS = ["palantir","spotify","zoox","ro","wealthfront","outreach","gopuff","lyrahealth"];
 
 const WORKDAY_F500 = [
   ["Salesforce", "https://salesforce.wd12.myworkdayjobs.com/wday/cxs/salesforce/External_Career_Site/jobs", "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site"],
@@ -126,6 +161,10 @@ const WORKDAY_F500 = [
   ["Warner Bros", "https://warnerbros.wd5.myworkdayjobs.com/wday/cxs/warnerbros/global/jobs", "https://warnerbros.wd5.myworkdayjobs.com/global"]
 ];
 
+function niceName(slug) {
+  return slug.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function stripHtml(s) {
   return String(s || "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 }
@@ -144,7 +183,7 @@ async function fetchJson(url, opts = {}, timeoutMs = 10000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { ...opts, signal: ctrl.signal, headers: { "User-Agent": "OpportunityRadarCloud/28.0", ...(opts.headers || {}) } });
+    const res = await fetch(url, { ...opts, signal: ctrl.signal, headers: { "User-Agent": "OpportunityRadarCloud/29.0", ...(opts.headers || {}) } });
     if (!res.ok) return null;
     return await res.json();
   } catch { return null; }
@@ -164,58 +203,82 @@ async function runPool(items, limit, fn) {
 async function main() {
   const out = [];
   const seenUrl = new Set();
+  let rawCount = 0;
   const pushJob = (j) => {
+    rawCount++;
     if (!j || !j.title || !j.url || seenUrl.has(j.url)) return;
+    if (!isPureSweTitle(j.title)) return;
     seenUrl.add(j.url);
     out.push(j);
   };
 
-  // 1. Greenhouse (175+ boards)
-  await runPool(GREENHOUSE_BOARDS, 16, async ([slug, co]) => {
+  // 1. Greenhouse (235+ verified boards)
+  await runPool(GREENHOUSE_SLUGS, 20, async (slug) => {
+    const co = niceName(slug);
     const data = await fetchJson(`https://boards-api.greenhouse.io/v1/boards/${slug}/jobs?content=true`, {}, 12000);
     for (const j of (data?.jobs || [])) {
       if (!j.title || !j.absolute_url) continue;
       pushJob({
         source: co, company: co, title: j.title, url: j.absolute_url,
         meta: j.location?.name || "United States",
-        description: stripHtml(j.content).slice(0, 650),
+        description: stripHtml(j.content).slice(0, 600),
         postedAt: Date.parse(j.updated_at || "") || Date.now()
       });
     }
   });
 
-  // 2. Ashby (48 AI & High-Growth boards)
-  await runPool(ASHBY_BOARDS, 14, async ([slug, co]) => {
+  // 2. Ashby (84 verified AI & High-Growth boards)
+  await runPool(ASHBY_SLUGS, 16, async (slug) => {
+    const co = niceName(slug);
     const data = await fetchJson(`https://api.ashbyhq.com/posting-api/job-board/${slug}?includeCompensation=true`);
     for (const j of (data?.jobs || [])) {
       if (!j.title || !j.jobUrl) continue;
-      const comp = j.compensation?.compensationTierSummary || "";
       pushJob({
         source: co, company: co, title: j.title, url: j.jobUrl,
         meta: (j.location || "United States") + (j.isRemote ? " | Remote" : ""),
-        payText: comp,
-        description: stripHtml(j.descriptionPlain || j.descriptionHtml || "").slice(0, 650),
+        payText: j.compensation?.compensationTierSummary || "",
+        description: stripHtml(j.descriptionPlain || j.descriptionHtml || "").slice(0, 600),
         postedAt: Date.parse(j.publishedAt || "") || Date.now()
       });
     }
   });
 
-  // 3. Amazon deep paginated (up to 1,800 US SWE roles)
-  await runPool(Array.from({ length: 18 }, (_, i) => i * 100), 6, async (off) => {
-    const data = await fetchJson(`https://www.amazon.jobs/en/search.json?normalized_country_code[]=USA&category[]=software-development&offset=${off}&result_limit=100`);
-    for (const j of (data?.jobs || [])) {
-      if (!j.title || !j.job_path) continue;
+  // 3. Lever (Palantir, Spotify, Zoox, Ro, Wealthfront, Outreach, Gopuff, Lyra)
+  await runPool(LEVER_SLUGS, 8, async (slug) => {
+    const co = niceName(slug);
+    const arr = await fetchJson(`https://api.lever.co/v0/postings/${slug}?mode=json`);
+    if (!Array.isArray(arr)) return;
+    for (const j of arr) {
+      if (!j.text || !j.hostedUrl) continue;
+      const loc = j.categories?.location || "United States";
+      const wt = j.workplaceType || "";
       pushJob({
-        source: "Amazon", company: "Amazon", title: j.title,
-        url: "https://www.amazon.jobs" + j.job_path,
-        meta: j.normalized_location || "United States",
-        description: stripHtml((j.description || "") + " " + (j.basic_qualifications || "")).slice(0, 650),
-        postedAt: Date.parse(j.posted_date || "") || Date.now()
+        source: co, company: co, title: j.text, url: j.hostedUrl,
+        meta: loc + (wt.toLowerCase().includes("remote") ? " | Remote" : ""),
+        description: stripHtml(j.descriptionPlain || j.description || "").slice(0, 600),
+        postedAt: j.createdAt || Date.now()
       });
     }
   });
 
-  // 4. Netflix Eightfold
+  // 4. Amazon multi-category deep pagination (SWE + Systems/Security + ML)
+  for (const cat of ["software-development", "systems-quality-security-engineering", "machine-learning-science"]) {
+    await runPool(Array.from({ length: 20 }, (_, i) => i * 100), 6, async (off) => {
+      const data = await fetchJson(`https://www.amazon.jobs/en/search.json?normalized_country_code[]=USA&category[]=${cat}&offset=${off}&result_limit=100`);
+      for (const j of (data?.jobs || [])) {
+        if (!j.title || !j.job_path) continue;
+        pushJob({
+          source: "Amazon", company: "Amazon", title: j.title,
+          url: "https://www.amazon.jobs" + j.job_path,
+          meta: j.normalized_location || "United States",
+          description: stripHtml((j.description || "") + " " + (j.basic_qualifications || "")).slice(0, 600),
+          postedAt: Date.parse(j.posted_date || "") || Date.now()
+        });
+      }
+    });
+  }
+
+  // 5. Netflix Eightfold
   for (let start = 0; start < 400; start += 40) {
     const data = await fetchJson(`https://explore.jobs.netflix.net/api/apply/v2/jobs?domain=netflix.com&query=software+engineer&location=United+States&start=${start}&num=40&sort_by=new`);
     const arr = data?.positions || [];
@@ -225,56 +288,61 @@ async function main() {
       pushJob({
         source: "Netflix", company: "Netflix", title: j.name, url: j.canonicalPositionUrl,
         meta: j.location || "United States",
-        description: stripHtml(j.job_description || "").slice(0, 650),
+        description: stripHtml(j.job_description || "").slice(0, 600),
         postedAt: j.t_create ? j.t_create * 1000 : Date.now()
       });
     }
     if (arr.length < 40) break;
   }
 
-  // 5. Oracle Cloud HCM (Oracle & JPMorgan)
-  for (const [co, api, base] of [
-    ["Oracle", "https://eeho.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_45001,limit=50,keyword=%22Software%20Engineer%22,offset=", "https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/job/"],
-    ["JPMorgan Chase", "https://jpmc.fa.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1001,limit=50,keyword=%22Software%20Engineer%22,offset=", "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/"]
+  // 6. Oracle Cloud HCM (Oracle & JPMorgan: multi-query "Software Engineer" + "Developer")
+  for (const [co, baseApi, baseUrl] of [
+    ["Oracle", "https://eeho.fa.us2.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_45001,limit=50,keyword=", "https://eeho.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_45001/job/"],
+    ["JPMorgan Chase", "https://jpmc.fa.oraclecloud.com/hcmRestApi/resources/latest/recruitingCEJobRequisitions?onlyData=true&expand=requisitionList.secondaryLocations&finder=findReqs;siteNumber=CX_1001,limit=50,keyword=", "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001/job/"]
   ]) {
-    await runPool(Array.from({ length: 28 }, (_, i) => i * 50), 6, async (off) => {
-      const data = await fetchJson(api + off);
-      for (const j of (data?.items?.[0]?.requisitionList || [])) {
-        if (!j.Title || !j.Id) continue;
-        pushJob({
-          source: co, company: co, title: j.Title, url: base + j.Id,
-          meta: j.PrimaryLocation || "United States",
-          description: stripHtml(j.ShortDescriptionStr || `${co} — ${j.Title}`).slice(0, 600),
-          postedAt: Date.parse(j.PostedDate || "") || Date.now()
-        });
-      }
-    });
+    for (const kw of ["%22Software%20Engineer%22", "%22Developer%22"]) {
+      await runPool(Array.from({ length: 30 }, (_, i) => i * 50), 8, async (off) => {
+        const data = await fetchJson(`${baseApi}${kw},offset=${off}`);
+        for (const j of (data?.items?.[0]?.requisitionList || [])) {
+          if (!j.Title || !j.Id) continue;
+          pushJob({
+            source: co, company: co, title: j.Title, url: baseUrl + j.Id,
+            meta: j.PrimaryLocation || "United States",
+            description: stripHtml(j.ShortDescriptionStr || `${co} — ${j.Title}`).slice(0, 550),
+            postedAt: Date.parse(j.PostedDate || "") || Date.now()
+          });
+        }
+      });
+    }
   }
 
-  // 6. 55 Fortune 500 Workday CXS tenants
-  await runPool(WORKDAY_F500, 12, async ([co, api, base]) => {
-    for (let off = 0; off < 360; off += 20) {
-      const data = await fetchJson(api, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: off, searchText: "Software Engineer" })
-      }, 8000);
-      const arr = data?.jobPostings || [];
-      if (!arr.length) break;
-      for (const j of arr) {
-        if (!j.title || !j.externalPath) continue;
-        pushJob({
-          source: co, company: co, title: j.title, url: base + j.externalPath,
-          meta: j.locationsText || "United States",
-          description: `${co} — ${j.title} (${j.locationsText || "United States"}).`,
-          postedAt: parseWorkdayPostedOn(j.postedOn)
-        });
+  // 7. 55 Fortune 500 Workday CXS tenants — multi-query ("Software Engineer" + "Developer" + "Cloud Engineer")
+  await runPool(WORKDAY_F500, 14, async ([co, api, base]) => {
+    for (const q of ["Software Engineer", "Developer", "Cloud Engineer"]) {
+      const maxOff = q === "Software Engineer" ? 600 : 240;
+      for (let off = 0; off < maxOff; off += 20) {
+        const data = await fetchJson(api, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: off, searchText: q })
+        }, 7000);
+        const arr = data?.jobPostings || [];
+        if (!arr.length) break;
+        for (const j of arr) {
+          if (!j.title || !j.externalPath) continue;
+          pushJob({
+            source: co, company: co, title: j.title, url: base + j.externalPath,
+            meta: j.locationsText || "United States",
+            description: `${co} — ${j.title} (${j.locationsText || "United States"}).`,
+            postedAt: parseWorkdayPostedOn(j.postedOn)
+          });
+        }
+        if (arr.length < 20) break;
       }
-      if (arr.length < 20) break;
     }
   });
 
-  // 7. SmartRecruiters
+  // 8. SmartRecruiters
   for (const [slug, co] of [["BoschGroup", "Bosch"], ["ServiceNow", "ServiceNow"], ["Experian", "Experian"], ["WesternDigital", "Western Digital"]]) {
     for (let off = 0; off < 600; off += 100) {
       const data = await fetchJson(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?q=software&limit=100&offset=${off}`);
@@ -295,8 +363,8 @@ async function main() {
     }
   }
 
-  // 8. Remote Open Market Aggregators (Himalayas 1,000 + RemoteOK + Jobicy + Remotive)
-  await runPool(Array.from({ length: 50 }, (_, i) => i * 20), 6, async (off) => {
+  // 9. Remote Open Market Aggregators (Himalayas 1,600 + RemoteOK + Jobicy + Remotive)
+  await runPool(Array.from({ length: 80 }, (_, i) => i * 20), 8, async (off) => {
     const data = await fetchJson(`https://himalayas.app/jobs/api?limit=20&offset=${off}`);
     for (const j of (data?.jobs || [])) {
       if (!j.title || !(j.applicationLink || j.guid)) continue;
@@ -308,7 +376,7 @@ async function main() {
         meta: "Remote | " + (Array.isArray(j.locationRestrictions) && j.locationRestrictions.length ? j.locationRestrictions.join(", ") : "United States"),
         payText: pay,
         payAmount: j.minSalary >= 50000 ? Math.round((j.minSalary + (j.maxSalary || j.minSalary)) / 2) : 0,
-        description: stripHtml(j.excerpt || "").slice(0, 600),
+        description: stripHtml(j.excerpt || "").slice(0, 550),
         postedAt: j.pubDate > 1e11 ? j.pubDate : (j.pubDate ? j.pubDate * 1000 : Date.now())
       });
     }
@@ -322,7 +390,7 @@ async function main() {
         meta: (j.location || "Remote") + " | Remote",
         payText: j.salary_min >= 50000 ? `$${Math.round(j.salary_min/1000)}k - $${Math.round((j.salary_max||j.salary_min)/1000)}k` : "",
         payAmount: j.salary_min >= 50000 ? Math.round((j.salary_min + (j.salary_max||j.salary_min))/2) : 0,
-        description: stripHtml(j.description || "").slice(0, 600),
+        description: stripHtml(j.description || "").slice(0, 550),
         postedAt: j.epoch ? j.epoch * 1000 : Date.now()
       });
     }
@@ -334,21 +402,22 @@ async function main() {
       source: "Jobicy", company: j.companyName || "Remote Co", title: j.jobTitle, url: j.url,
       meta: (j.jobGeo || "Remote") + " | Remote",
       payAmount: j.annualSalaryMin >= 50000 ? Math.round((j.annualSalaryMin + (j.annualSalaryMax||j.annualSalaryMin))/2) : 0,
-      description: stripHtml(j.jobExcerpt || "").slice(0, 600),
+      description: stripHtml(j.jobExcerpt || "").slice(0, 550),
       postedAt: Date.parse(j.pubDate || "") || Date.now()
     });
   }
 
-  console.log(`Crawled ${out.length} unique live jobs.`);
+  console.log(`Scanned ${rawCount} raw postings -> ${out.length} PURE Software Engineer IC jobs.`);
   const raw = Buffer.from(JSON.stringify(out), "utf8");
   const gz = zlib.gzipSync(raw, { level: 6 });
   fs.writeFileSync(path.join(DOCS_DIR, "mega-index.json.gz"), gz);
   fs.writeFileSync(path.join(DOCS_DIR, "status.json"), JSON.stringify({
-    count: out.length,
+    rawScanned: rawCount,
+    pureSweCount: out.length,
     gzipBytes: gz.length,
     updatedAt: new Date().toISOString()
   }, null, 2));
-  fs.writeFileSync(path.join(DOCS_DIR, "index.html"), `<!doctype html><title>Opportunity Radar Cloud Index</title><pre>${out.length} live jobs indexed at ${new Date().toISOString()}</pre>`);
+  fs.writeFileSync(path.join(DOCS_DIR, "index.html"), `<!doctype html><title>Opportunity Radar Cloud SWE Index</title><pre>${out.length} pure SWE IC jobs (from ${rawCount} raw postings) at ${new Date().toISOString()}</pre>`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
