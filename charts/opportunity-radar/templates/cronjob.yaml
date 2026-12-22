@@ -1,0 +1,57 @@
+{{- if .Values.crawler.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "opportunity-radar.fullname" . }}-crawler
+  labels:
+    {{- include "opportunity-radar.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.crawler.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.crawler.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.crawler.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: {{ .Values.crawler.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "opportunity-radar.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: crawler
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: crawler
+              image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["node", "crawl.mjs"]
+              envFrom:
+                - configMapRef:
+                    name: {{ include "opportunity-radar.fullname" . }}-config
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                {{- toYaml .Values.crawler.resources | nindent 16 }}
+              {{- if .Values.persistence.enabled }}
+              volumeMounts:
+                - name: index-data
+                  mountPath: {{ .Values.config.dataDir }}
+              {{- end }}
+          {{- if .Values.persistence.enabled }}
+          volumes:
+            - name: index-data
+              persistentVolumeClaim:
+                claimName: {{ include "opportunity-radar.fullname" . }}-data
+          {{- end }}
+{{- end }}

@@ -1,0 +1,106 @@
+name: Cloud-Native CI (Docker, Helm, Terraform)
+
+on:
+  push:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "server.mjs"
+      - "test/**"
+      - "charts/**"
+      - "infra/**"
+      - ".github/workflows/infra-ci.yml"
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "server.mjs"
+      - "test/**"
+      - "charts/**"
+      - "infra/**"
+      - ".github/workflows/infra-ci.yml"
+  workflow_dispatch:
+
+jobs:
+  api-and-docker:
+    name: API Tests & Docker Container Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Node API tests
+        run: npm test
+
+      - name: Build hardened Docker image
+        run: docker build -t opportunity-radar-index:ci .
+
+      - name: Smoke-test live container endpoints
+        run: |
+          docker run -d --rm --name radar-smoke -p 8080:8080 opportunity-radar-index:ci
+          trap "docker stop radar-smoke || true" EXIT
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then
+              break
+            fi
+            sleep 1
+          done
+          echo ""
+          curl -fsS http://127.0.0.1:8080/readyz
+          echo ""
+          curl -fsS "http://127.0.0.1:8080/api/jobs?limit=2&remote=true" | head -c 400
+          echo ""
+          curl -fsS http://127.0.0.1:8080/metrics | grep -E "opportunity_radar_jobs_loaded|opportunity_radar_http_requests_total"
+
+  helm-validate:
+    name: Helm Lint & Manifest Render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Strict Helm lint (default values)
+        run: helm lint --strict charts/opportunity-radar
+
+      - name: Render Kubernetes manifests (dev & prod overrides)
+        run: |
+          helm template radar-dev charts/opportunity-radar \
+            --set config.environment=dev \
+            --set persistence.enabled=false > /tmp/dev.yaml
+          helm template radar-prod charts/opportunity-radar \
+            --set config.environment=prod \
+            --set ingress.enabled=true \
+            --set persistence.enabled=true > /tmp/prod.yaml
+          grep -q "kind: Deployment" /tmp/prod.yaml
+          grep -q "kind: CronJob" /tmp/prod.yaml
+          grep -q "kind: HorizontalPodAutoscaler" /tmp/prod.yaml
+          grep -q "kind: Ingress" /tmp/prod.yaml
+          grep -q "kind: PersistentVolumeClaim" /tmp/prod.yaml
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+
+      - name: Check formatting
+        working-directory: infra
+        run: terraform fmt -check -recursive
+
+      - name: Initialize providers (no backend) and validate HCL
+        working-directory: infra
+        run: |
+          terraform init -backend=false
+          terraform validate

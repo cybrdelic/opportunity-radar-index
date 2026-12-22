@@ -1,0 +1,15 @@
+{
+  "name": "opportunity-radar-index",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloud SWE job-board mega-crawler and HTTP API with Docker, Kubernetes/Helm, and Terraform IaC.",
+  "scripts": {
+    "start": "node server.mjs",
+    "crawl": "node crawl.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
