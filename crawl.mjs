@@ -769,22 +769,20 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
     }
   });
 
-  function findWorkdayUsFacet(facets, depth = 0, visited = new Set()) {
+  function findWorkdayUsFacet(facets, depth = 0) {
     if (!Array.isArray(facets) || depth > 6) return null;
     for (const f of facets) {
-      if (!f || typeof f !== "object" || visited.has(f)) continue;
-      visited.add(f);
+      if (!f || typeof f !== "object") continue;
       const param = f.facetParameter || "";
       if (Array.isArray(f.values)) {
         for (const v of f.values) {
-          if (!v || typeof v !== "object" || visited.has(v)) continue;
-          visited.add(v);
+          if (!v || typeof v !== "object") continue;
           const desc = String(v.descriptor || "").trim();
-          if (param && v.id && /^(united states|united states of america|usa|us)$/i.test(desc)) {
+          if (param && v.id && /^(united states|united states of america|usa|us|remote[- ]usa|remote[- ]us)$/i.test(desc)) {
             return { param, id: v.id };
           }
           if (Array.isArray(v.values)) {
-            const inner = findWorkdayUsFacet([v], depth + 1, visited);
+            const inner = findWorkdayUsFacet([v], depth + 1);
             if (inner) return inner;
           }
         }
@@ -793,26 +791,42 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
     return null;
   }
 
-  // 4. Workday (all 6,785+ public CXS tenants with US-facet discovery & multi-site rewrite)
-  await runPool(wdList, 24, async (row) => {
+  // 4. Workday (priority tenants FIRST at 3x concurrency with diagnostics, then remaining at 10x)
+  const priorityWd = [];
+  const otherWd = [];
+  for (const row of wdList) {
+    const [coSlug, wd, site] = String(row || "").split("|");
+    if (!coSlug || !wd || !site) continue;
+    const key = `${coSlug}|${wd}|${site}`.toLowerCase();
+    if (PRIORITY_WD_KEYS.has(key)) priorityWd.push(row);
+    else otherWd.push(row);
+  }
+
+  const crawlWorkdayRow = async (row, isPriority) => {
     const [coSlug, wd, site] = String(row || "").split("|");
     if (!coSlug || !wd || !site) return;
     const key = `${coSlug}|${wd}|${site}`.toLowerCase();
-    const isPriority = PRIORITY_WD_KEYS.has(key);
     const coName = PRIORITY_WD_CO.get(key) || niceName(coSlug);
     const api = `https://${coSlug}.${wd}.myworkdayjobs.com/wday/cxs/${coSlug}/${site}/jobs`;
     const base = `https://${coSlug}.${wd}.myworkdayjobs.com/${site}`;
+    const timeoutMs = isPriority ? 10000 : 6000;
+    const retries = isPriority ? 1 : 0;
+    const headers = isPriority
+      ? { "Content-Type": "application/json", Accept: "application/json" }
+      : { "Content-Type": "application/json" };
     let appliedFacets = {};
     let usFiltered = false;
     let firstQuery = true;
+    let coKept = 0;
 
     const firstProbe = await fetchJsonStatus(api, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: "Software Engineer" })
-    }, 6000, 0);
+    }, timeoutMs, retries);
     if (firstProbe.status === 404 || firstProbe.status === 400 || firstProbe.status === 422 || firstProbe.status === 410) {
       deadBoards[`wd:${key}`] = now;
+      if (isPriority) console.log("WD priority:", coName, `status=${firstProbe.status}`, "usFacet=false", "kept=0");
       return;
     }
     const usFacet = findWorkdayUsFacet(firstProbe.data?.facets);
@@ -835,9 +849,9 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
           firstQuery = false;
           const res = await fetchJsonStatus(api, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers,
             body: JSON.stringify({ appliedFacets, limit: 20, offset: off, searchText: q })
-          }, 6000, 0);
+          }, timeoutMs, retries);
           data = res.data;
         }
         const arr = data?.jobPostings || [];
@@ -848,15 +862,21 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
           if (usFiltered && (!loc || /^\d+\s+locations?$/i.test(loc))) {
             loc = loc ? `United States (${loc})` : "United States";
           }
+          const before = out.length;
           addJob("workday", {
             source: coName, company: coName, title: j.title, url: base + j.externalPath,
             meta: loc, postedAt: parseWorkdayPostedOn(j.postedOn)
           }, `${coName} — ${cleanStr(j.title)} (${loc}).`);
+          if (out.length > before) coKept++;
         }
         if (arr.length < 20) break;
       }
     }
-  });
+    if (isPriority) console.log("WD priority:", coName, `status=${firstProbe.status}`, `usFacet=${Boolean(usFacet)}`, `kept=${coKept}`);
+  };
+
+  if (priorityWd.length) await runPool(priorityWd, 3, (row) => crawlWorkdayRow(row, true));
+  if (otherWd.length) await runPool(otherWd, 10, (row) => crawlWorkdayRow(row, false));
 
   // 5. BambooHR (11,316+ boards)
   await runPool(bamList, 28, async (slug) => {
