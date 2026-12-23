@@ -1,6 +1,17 @@
 {
-  "rawScanned": 48260,
-  "pureSweCount": 9402,
-  "gzipBytes": 852223,
-  "updatedAt": "2026-12-23T22:02:42.447Z"
+  "rawScanned": 74773,
+  "pureSweCount": 10204,
+  "companiesCount": 767,
+  "remoteCount": 2016,
+  "fresh72hCount": 616,
+  "gzipBytes": 1109135,
+  "boardsDiscovered": {
+    "greenhouse": 650,
+    "ashby": 260,
+    "lever": 140,
+    "workable": 80,
+    "workday": 55,
+    "smartRecruiters": 12
+  },
+  "updatedAt": "2026-12-23T22:29:34.998Z"
 }
