@@ -2,25 +2,74 @@ name: Cloud Mega-Index Crawl
 
 on:
   schedule:
-    - cron: "0 */2 * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  crawl:
+  discover:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run 300+ Board Cloud Mega-Crawler
-        run: node crawl.mjs
+      - name: Build 33k-board ATS manifest
+        run: node crawl.mjs --mode=discover --out=manifest.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: manifest.json
+          retention-days: 1
+
+  crawl:
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifest
+          path: .
+      - name: Crawl ATS shard ${{ matrix.shard }} / 10
+        run: node crawl.mjs --mode=shard --manifest=manifest.json --shard=${{ matrix.shard }} --shards=10 --out-dir=shards
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: shards/
+          retention-days: 1
+
+  merge:
+    needs: [discover, crawl]
+    if: ${{ !cancelled() && needs.discover.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: shards
+          merge-multiple: true
+      - name: Merge shards & publish compact mega-index
+        run: node crawl.mjs --mode=merge --in-dir=shards
       - name: Commit updated index to GitHub Pages
         run: |
           git config user.name "opportunity-radar-bot"
           git config user.email "bot@cybrdelic.dev"
           git add docs/
-          git diff --staged --quiet || (git commit -m "Update cloud mega-index ($(date -u +%Y-%m-%dT%H:%MZ))" && git push)
+          git diff --staged --quiet || (git commit -m "Update 33k-board cloud mega-index ($(date -u +%Y-%m-%dT%H:%MZ))" && git push)
