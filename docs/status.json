@@ -1,23 +1,23 @@
 {
-  "rawScanned": 302957,
-  "pureSweCount": 21236,
+  "rawScanned": 306258,
+  "pureSweCount": 21263,
   "companiesCount": 3738,
-  "remoteCount": 6894,
-  "fresh72hCount": 2217,
-  "pricedCount": 12291,
-  "gzipBytes": 1815902,
+  "remoteCount": 6945,
+  "fresh72hCount": 2134,
+  "pricedCount": 12293,
+  "gzipBytes": 1824592,
   "sourceBreakdown": {
-    "greenhouse": 8128,
-    "ashby": 6230,
+    "greenhouse": 8096,
+    "ashby": 6231,
     "lever": 2129,
-    "workday": 678,
+    "workday": 728,
     "bamboohr": 523,
-    "himalayas": 722,
+    "himalayas": 721,
     "rippling": 287,
     "workable": 219,
     "smartrecruiters": 243,
     "amazon": 980,
-    "netflix": 6,
+    "netflix": 195,
     "oracle_hcm": 1760,
     "remotive": 2,
     "remoteok": 11,
@@ -28,12 +28,12 @@
     "hn": 51
   },
   "boardsCrawled": {
-    "greenhouse": 8552,
-    "ashby": 3542,
-    "lever": 4419,
-    "workday": 6832,
+    "greenhouse": 5660,
+    "ashby": 2637,
+    "lever": 1789,
+    "workday": 6809,
     "bamboohr": 11313
   },
-  "deadBoardsCached": 6453,
-  "updatedAt": "2026-12-23T22:58:02.275Z"
+  "deadBoardsCached": 6959,
+  "updatedAt": "2026-12-23T23:19:57.729Z"
 }
