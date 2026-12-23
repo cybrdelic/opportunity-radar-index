@@ -130,8 +130,8 @@ const SEED_GREENHOUSE = [
   "fivetran","dbtlabsinc","temporaltechnologies","planetscale","launchdarkly","pagerduty","snyk","wiz","verkada","flexport",
   "webflow","rippling","plaid","sentry","grafanalabs","postman","docker","circleci","sourcegraph","fastly",
   "newrelic","redis","airbyte","honeycomb","cribl","tailscale","replit","anyscale","groq","cerebras",
-  "aurora","rocketlab","planet","turo","marqeta","adyen","chainalysis","alchemy","consensys","zillow",
-  "redfin","compass","calendly","miro","clickup","zapier","workato","drata","sentinelone","outreach",
+  "aurora","rocketlab","planet","turo","marqeta","adyen","chainalysis","alchemy","consensys",
+  "redfin","compass","calendly","miro","clickup","workato","drata","sentinelone","outreach",
   "clari","highspot","bungie","riotgames","quizlet","carvana","oscar","scopely","epicgames","ripple",
   "chainguard","abnormalsecurity","faire","bitgo","monzo","contentful","singlestore","bitwarden","peloton","fireblocks",
   "starburst","mavenclinic","upgrade","bandwidth","cultureamp","stockx","nextdoor","greenhouse","gemini","customerio",
@@ -159,7 +159,7 @@ const SEED_ASHBY = [
   "render","parloa","dust","incident","coder","livekit","workos","drata","column","socket",
   "synthesia","cartesia","kombo","warp","gamma","merge","pika","semgrep","e2b","krea",
   "bland","paddle","method","secureframe","fin","sydecar",
-  "llamaindex","braintrust","langfuse","daytona","gitpod","hebbia"
+  "llamaindex","braintrust","langfuse","daytona","gitpod","hebbia","zapier"
 ];
 
 const SEED_LEVER = [
@@ -231,7 +231,8 @@ const PRIORITY_WORKDAY = [
   ["AT&T", "att", "wd1", "ATTGeneral"],
   ["Humana", "humana", "wd5", "Humana_External_Career_Site"],
   ["Verizon", "verizon", "wd12", "verizon-careers"],
-  ["Warner Bros", "warnerbros", "wd5", "global"]
+  ["Warner Bros", "warnerbros", "wd5", "global"],
+  ["Zillow", "zillow", "wd5", "Zillow_Group_External"]
 ];
 
 const PRIORITY_WD_KEYS = new Set(PRIORITY_WORKDAY.map(([, co, wd, site]) => `${co}|${wd}|${site}`.toLowerCase()));
@@ -768,7 +769,31 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
     }
   });
 
-  // 4. Workday (all 6,785+ public CXS tenants)
+  function findWorkdayUsFacet(facets, depth = 0, visited = new Set()) {
+    if (!Array.isArray(facets) || depth > 6) return null;
+    for (const f of facets) {
+      if (!f || typeof f !== "object" || visited.has(f)) continue;
+      visited.add(f);
+      const param = f.facetParameter || "";
+      if (Array.isArray(f.values)) {
+        for (const v of f.values) {
+          if (!v || typeof v !== "object" || visited.has(v)) continue;
+          visited.add(v);
+          const desc = String(v.descriptor || "").trim();
+          if (param && v.id && /^(united states|united states of america|usa|us)$/i.test(desc)) {
+            return { param, id: v.id };
+          }
+          if (Array.isArray(v.values)) {
+            const inner = findWorkdayUsFacet([v], depth + 1, visited);
+            if (inner) return inner;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  // 4. Workday (all 6,785+ public CXS tenants with US-facet discovery & multi-site rewrite)
   await runPool(wdList, 24, async (row) => {
     const [coSlug, wd, site] = String(row || "").split("|");
     if (!coSlug || !wd || !site) return;
@@ -777,27 +802,52 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
     const coName = PRIORITY_WD_CO.get(key) || niceName(coSlug);
     const api = `https://${coSlug}.${wd}.myworkdayjobs.com/wday/cxs/${coSlug}/${site}/jobs`;
     const base = `https://${coSlug}.${wd}.myworkdayjobs.com/${site}`;
-    const queries = isPriority ? [["Software Engineer", 400], ["Developer", 160]] : [["Software Engineer", 80]];
-    let firstChecked = false;
+    let appliedFacets = {};
+    let usFiltered = false;
+    let firstQuery = true;
+
+    const firstProbe = await fetchJsonStatus(api, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: 0, searchText: "Software Engineer" })
+    }, 6000, 0);
+    if (firstProbe.status === 404 || firstProbe.status === 400 || firstProbe.status === 422 || firstProbe.status === 410) {
+      deadBoards[`wd:${key}`] = now;
+      return;
+    }
+    const usFacet = findWorkdayUsFacet(firstProbe.data?.facets);
+    if (usFacet) {
+      appliedFacets = { [usFacet.param]: [usFacet.id] };
+      usFiltered = true;
+    }
+
+    const queries = isPriority
+      ? [["Software Engineer", usFiltered ? 800 : 400], ["Software", 200]]
+      : [["Software Engineer", 100]];
+
     for (const [q, maxOff] of queries) {
       for (let off = 0; off < maxOff; off += 20) {
-        const { status, data } = await fetchJsonStatus(api, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ appliedFacets: {}, limit: 20, offset: off, searchText: q })
-        }, 6000, 0);
-        if (!firstChecked) {
-          firstChecked = true;
-          if (status === 404 || status === 400 || status === 422 || status === 410) {
-            deadBoards[`wd:${key}`] = now;
-            return;
-          }
+        let data = null;
+        if (firstQuery && off === 0 && !usFiltered) {
+          firstQuery = false;
+          data = firstProbe.data;
+        } else {
+          firstQuery = false;
+          const res = await fetchJsonStatus(api, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ appliedFacets, limit: 20, offset: off, searchText: q })
+          }, 6000, 0);
+          data = res.data;
         }
         const arr = data?.jobPostings || [];
         if (!arr.length) break;
         for (const j of arr) {
           if (!j.title || !j.externalPath) continue;
-          const loc = cleanStr(j.locationsText || "");
+          let loc = cleanStr(j.locationsText || "");
+          if (usFiltered && (!loc || /^\d+\s+locations?$/i.test(loc))) {
+            loc = loc ? `United States (${loc})` : "United States";
+          }
           addJob("workday", {
             source: coName, company: coName, title: j.title, url: base + j.externalPath,
             meta: loc, postedAt: parseWorkdayPostedOn(j.postedOn)
@@ -929,20 +979,38 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
       });
     }
 
-    // Netflix Eightfold
-    for (let start = 0; start < 360; start += 40) {
-      const { data } = await fetchJsonStatus(`https://explore.jobs.netflix.net/api/apply/v2/jobs?domain=netflix.com&query=software+engineer&location=United+States&start=${start}&num=40&sort_by=new`, {}, 10000, 0);
-      const arr = data?.positions || [];
-      if (!arr.length) break;
-      for (const j of arr) {
-        if (!j.name || !j.canonicalPositionUrl) continue;
-        addJob("netflix", {
-          source: "Netflix", company: "Netflix", title: j.name, url: j.canonicalPositionUrl,
-          meta: cleanStr(j.location || "United States"),
-          postedAt: j.t_create ? j.t_create * 1000 : 0
-        }, stripHtml(j.job_description || ""));
+    // Netflix Eightfold (politely paced num=10 + 429 retry to avoid throttling)
+    const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+    let nfConsec429 = 0;
+    for (const nfQ of ["software+engineer", "machine+learning+engineer", "data+engineer"]) {
+      if (nfConsec429 >= 3) break;
+      for (let start = 0; start < 180; start += 10) {
+        let data = null;
+        for (const delay of [0, 1500, 3000]) {
+          if (delay > 0) await sleepMs(delay);
+          const res = await fetchJsonStatus(
+            `https://explore.jobs.netflix.net/api/apply/v2/jobs?domain=netflix.com&query=${nfQ}&location=United+States&start=${start}&num=10&sort_by=new`,
+            { headers: { Accept: "application/json" } },
+            10000, 0
+          );
+          if (res.status === 429) { nfConsec429++; continue; }
+          nfConsec429 = 0;
+          data = res.data;
+          break;
+        }
+        const arr = data?.positions || [];
+        if (!arr.length) break;
+        for (const j of arr) {
+          if (!j.name || !j.canonicalPositionUrl) continue;
+          addJob("netflix", {
+            source: "Netflix", company: "Netflix", title: j.name, url: j.canonicalPositionUrl,
+            meta: cleanStr(j.location || "United States"),
+            postedAt: j.t_create ? j.t_create * 1000 : 0
+          }, stripHtml(j.job_description || ""));
+        }
+        if (arr.length < 10) break;
+        await sleepMs(650);
       }
-      if (arr.length < 40) break;
     }
 
     // Oracle Cloud HCM (Oracle & JPMorgan)
