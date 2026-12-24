@@ -7,6 +7,8 @@ const DOCS_DIR = path.resolve("docs");
 const SEEN_PATH = path.join(DOCS_DIR, "seen-index.json.gz");
 const DEAD_PATH = path.join(DOCS_DIR, "dead-boards.json.gz");
 const DISCOVERED_PATH = path.join(DOCS_DIR, "discovered-boards.json");
+const WD_SUPPLEMENT_PATH = path.join(DOCS_DIR, "workday-supplement.json.gz");
+const WD_SUPPLEMENT_MAX_AGE_MS = 72 * 3600000;
 const DAY_MS = 86400000;
 const SEEN_TTL_MS = 90 * DAY_MS;
 const DEAD_TTL_MS = 14 * DAY_MS;
@@ -769,11 +771,11 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
     }
   });
 
-  function findWorkdayUsFacet(facets, depth = 0) {
+  function findWorkdayUsFacet(facets, depth = 0, inheritedParam = "") {
     if (!Array.isArray(facets) || depth > 6) return null;
     for (const f of facets) {
       if (!f || typeof f !== "object") continue;
-      const param = f.facetParameter || "";
+      const param = f.facetParameter || inheritedParam || "";
       if (Array.isArray(f.values)) {
         for (const v of f.values) {
           if (!v || typeof v !== "object") continue;
@@ -782,7 +784,7 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
             return { param, id: v.id };
           }
           if (Array.isArray(v.values)) {
-            const inner = findWorkdayUsFacet([v], depth + 1);
+            const inner = findWorkdayUsFacet([v], depth + 1, param);
             if (inner) return inner;
           }
         }
@@ -1053,6 +1055,37 @@ async function runShard({ manifestPath, shard, shards, outDir }) {
       }
     }
 
+    // Intuit (verified JSON-wrapped TalentBrew API: /search-jobs/results)
+    let intuitMaxPages = 14;
+    for (let pg = 1; pg <= intuitMaxPages; pg++) {
+      const { data } = await fetchJsonStatus(
+        `https://jobs.intuit.com/search-jobs/results?ActiveFacetID=0&CurrentPage=${pg}&RecordsPerPage=15&Keywords=software%20engineer&SearchResultsModuleName=Search+Results`,
+        { headers: { Accept: "application/json" } }, 10000, 0
+      );
+      const html = String(data?.results || "");
+      if (!html) break;
+      if (pg === 1) {
+        const tp = html.match(/data-total-pages="(\d+)"/i);
+        if (tp) intuitMaxPages = Math.min(20, Math.max(1, Number(tp[1]) || 1));
+      }
+      const cards = html.match(/<li[^>]*data-intuit-jobid=[\s\S]*?<\/li>/gi) || [];
+      if (!cards.length) break;
+      for (const card of cards) {
+        const hm = card.match(/<a[^>]+href="([^"]+)"/i);
+        const tm = card.match(/<h2>([\s\S]*?)<\/h2>/i);
+        const lm = card.match(/<span[^>]*class="job-location"[^>]*>([\s\S]*?)<\/span>/i);
+        if (!hm || !tm) continue;
+        const href = decodeHtml(hm[1]);
+        const url = href.startsWith("http") ? href : `https://jobs.intuit.com${href}`;
+        const title = stripHtml(tm[1]);
+        const loc = lm ? stripHtml(lm[1]) : "";
+        addJob("intuit", {
+          source: "Intuit", company: "Intuit", title, url,
+          meta: loc, isRemote: /remote/i.test(loc)
+        }, `Intuit — ${title}${loc ? ` (${loc})` : ""}.`);
+      }
+    }
+
     // Remotive
     const rem = await fetchJsonStatus("https://remotive.com/api/remote-jobs?category=software-dev&limit=200", {}, 10000, 0);
     for (const j of (rem.data?.jobs || [])) {
@@ -1255,6 +1288,36 @@ async function runMerge(inDir) {
     }
   }
 
+  // Merge residential Workday supplement (<= 72h fresh) to recover 429'd Workday tenants (Nvidia, Zillow, etc.)
+  let workdaySupplementUpdatedAt = null;
+  if (fs.existsSync(WD_SUPPLEMENT_PATH)) {
+    const supp = loadJsonGz(WD_SUPPLEMENT_PATH, null);
+    const suppTs = parseRealDate(supp?.updatedAt);
+    if (supp && Array.isArray(supp.jobs) && suppTs > 0 && (now - suppTs) <= WD_SUPPLEMENT_MAX_AGE_MS) {
+      let addedOrUpgraded = 0;
+      for (const j of supp.jobs) {
+        if (!j || !j.url || !j.title) continue;
+        const prev = byUrl.get(j.url);
+        if (!prev) {
+          byUrl.set(j.url, j);
+          addedOrUpgraded++;
+        } else {
+          const jScore = (j.payAmount ? 10 : 0) + (j.postedAt ? 2 : 0) + ((j.description || "").length > (prev.description || "").length ? 1 : 0);
+          const pScore = (prev.payAmount ? 10 : 0) + (prev.postedAt ? 2 : 0);
+          if (jScore > pScore || (jScore === pScore && (j.postedAt || 0) > (prev.postedAt || 0))) {
+            byUrl.set(j.url, { ...prev, ...j, postedAt: Math.max(prev.postedAt || 0, j.postedAt || 0) });
+            addedOrUpgraded++;
+          }
+        }
+      }
+      sourceBreakdown.workday_supplement = addedOrUpgraded;
+      workdaySupplementUpdatedAt = supp.updatedAt;
+      console.log(`Merged workday-supplement.json.gz: ${supp.jobs.length} input -> ${addedOrUpgraded} added/upgraded (updatedAt=${supp.updatedAt})`);
+    } else {
+      console.log(`Skipped stale/invalid workday-supplement.json.gz (updatedAt=${supp?.updatedAt || "none"})`);
+    }
+  }
+
   // Per-company cap (keep priced & freshest first) + global diversity-aware 70k cap
   const rankJob = (j) => {
     const ageDays = j.postedAt ? Math.max(0, (now - j.postedAt) / DAY_MS) : 45;
@@ -1329,6 +1392,7 @@ async function runMerge(inDir) {
     sourceBreakdown,
     boardsCrawled,
     deadBoardsCached: Object.keys(nextDead).length,
+    ...(workdaySupplementUpdatedAt ? { workdaySupplementUpdatedAt } : {}),
     updatedAt
   };
 
